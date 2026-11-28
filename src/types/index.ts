@@ -26,6 +26,8 @@ export interface VisitRecord {
   stockAkhir: number;
   unitPrice: number;
   isCompleted: boolean;
+  isClosed?: boolean;          // true jika wedangan libur / tutup
+  closedReason?: string;       // e.g. 'Libur Rutin', 'Tutup Sementara', 'Hujan Lebat'
   updatedAt: string;
 }
 
@@ -41,6 +43,8 @@ export interface RouteSummary {
   date: string;
   totalStalls: number;
   completedStalls: number;
+  closedStalls: number;
+  activeStalls: number;
   totalStockAwal: number;
   totalStockSisa: number;
   totalQtyTerjual: number;
@@ -51,6 +55,7 @@ export interface RouteSummary {
   totalExpenses: number;
   totalNetSetor: number;
   isFinalized: boolean;
+  isRouteClosed?: boolean;
 }
 
 export interface AppSettings {

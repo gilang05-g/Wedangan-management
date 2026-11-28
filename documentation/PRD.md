@@ -77,6 +77,13 @@ $$\text{Qty Terjual} = \text{Stock Awal} - \text{Stock Sisa}$$
 $$\text{Stock Akhir} = \text{Stock Sisa} + \text{Stock Baru}$$
 
 **Aturan Bisnis & Validasi:**
+- **Penanganan Wedangan Libur / Tutup**:
+  - Disediakan toggle *Toko Buka* vs *Toko Libur / Tutup*.
+  - Jika wedangan ditandai Libur/Tutup: `qtyTerjual = 0`, `stockBaru = 0`, `stockAkhir = stockAwal` (stok tersimpan di toko tidak berubah), serta dapat memilih alasan (Libur Rutin, Tutup Sementara, Hujan Lebat, Renovasi).
+  - Status wedangan tetap dihitung sebagai *Selesai* (`isCompleted = true`) sehingga tidak menghalangi kelengkapan laporan akhir.
+- **Penanganan Seluruh Rute Libur / Tutup (Bulk Action)**:
+  - Pada halaman daftar wedangan rute, disediakan aksi *Liburkan Rute Ini* (misal saat libur nasional atau kendala cuaca ekstrem).
+  - Sekali klik menandai seluruh 25 wedangan sebagai Libur/Tutup tanpa mengubah stok historis dan menghasilkan laporan WhatsApp khusus rute libur.
 - **Riwayat Stok Otomatis**: `Stock Awal` mengambil nilai `Stock Akhir` dari kunjungan sebelumnya pada wedangan tersebut jika tersedia; jika belum ada mengambil nilai default (20 pcs).
 - **Snapshot Harga**: Menyimpan harga unit saat kunjungan dicatat (default Rp1.500) agar perubahan harga di kemudian hari tidak mengubah transaksi historis.
 - **Validasi Angka**: Tidak boleh bernilai negatif ($< 0$).
@@ -86,9 +93,11 @@ $$\text{Stock Akhir} = \text{Stock Sisa} + \text{Stock Baru}$$
 ### 4.3 Modul 3: Status & Indikator Kunjungan
 - Di halaman daftar wedangan, setiap baris menampilkan:
   - Nomor urut dan nama wedangan.
-  - Status kunjungan: **Sudah dicatat** (ikon centang hijau) atau **Belum dicatat** (lingkaran abu-abu).
-  - Ringkasan laku dan sisa untuk wedangan yang sudah selesai dicatat.
-- **Progress Bar**: Menampilkan persentase dan rasio progres visual (contoh: *15 dari 25 wedangan selesai*).
+  - Status kunjungan:
+    - **Sudah dicatat** (ikon centang hijau, menampilkan Qty Terjual dan Stok Akhir).
+    - **Tutup / Libur** (ikon badge amber/oranye, menampilkan alasan libur).
+    - **Belum dicatat** (lingkaran outline abu-abu).
+- **Progress Bar**: Menampilkan persentase, rasio progres visual, serta rincian jumlah wedangan *Buka* vs *Libur/Tutup*.
 
 ### 4.4 Modul 4: Rekapitulasi Rute
 - Dapat diakses saat seluruh wedangan selesai (atau ditinjau secara berkala).

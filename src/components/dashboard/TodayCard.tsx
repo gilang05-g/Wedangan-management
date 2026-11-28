@@ -3,18 +3,23 @@
 import React from 'react';
 import Link from 'next/link';
 import { Store, ChevronRight } from 'lucide-react';
+import { getFormattedCurrentDate } from '@/lib/dates';
 
 interface TodayCardProps {
   dayName: string;
   dayId: string;
   formattedDate?: string;
+  routeLabel?: string;
 }
 
 export const TodayCard: React.FC<TodayCardProps> = ({
   dayName,
   dayId,
-  formattedDate = 'Senin, 25 Nov 2026',
+  formattedDate,
+  routeLabel,
 }) => {
+  const displayDate = formattedDate || getFormattedCurrentDate();
+
   return (
     <Link
       href={`/routes/${dayId}`}
@@ -26,10 +31,10 @@ export const TodayCard: React.FC<TodayCardProps> = ({
         </div>
         <div>
           <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider block">
-            Hari Ini • {dayName}
+            Hari Ini • {dayName} {routeLabel && routeLabel !== dayName ? `(${routeLabel})` : ''}
           </span>
           <h2 className="text-sm font-bold text-slate-800 leading-tight">
-            {formattedDate}
+            {displayDate}
           </h2>
         </div>
       </div>

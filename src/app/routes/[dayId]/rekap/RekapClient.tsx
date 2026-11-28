@@ -19,6 +19,7 @@ import {
   X,
   ArrowRight,
   Eye,
+  Ban,
 } from 'lucide-react';
 import { TopHeader } from '@/components/layout/TopHeader';
 import { useWMSData } from '@/hooks/useWMSData';
@@ -164,7 +165,19 @@ export default function RekapClient({ dayId }: RekapClientProps) {
         {activeStep === 'rekap' && (
           <div className="space-y-4 animate-in fade-in duration-200">
             {/* Completion Banner */}
-            {stats.isAllCompleted ? (
+            {stats.isRouteClosed ? (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
+                <Ban className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="text-sm font-bold text-amber-900 leading-tight">
+                    Seluruh Rute Libur / Tutup
+                  </h3>
+                  <p className="text-xs text-amber-700 mt-0.5">
+                    Seluruh {stats.totalStalls} wedangan pada rute ini ditandai libur. Anda tetap dapat melanjutkan untuk menyalin atau mengirimkan rekapan.
+                  </p>
+                </div>
+              </div>
+            ) : stats.isAllCompleted ? (
               <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start gap-3">
                 <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
@@ -172,7 +185,9 @@ export default function RekapClient({ dayId }: RekapClientProps) {
                     Semua Wedangan Selesai!
                   </h3>
                   <p className="text-xs text-emerald-700 mt-0.5">
-                    Seluruh 25 wedangan telah dicatat. Berikut ringkasan distribusi:
+                    {stats.closedStalls > 0
+                      ? `${stats.activeStalls} wedangan buka, ${stats.closedStalls} wedangan tutup/libur. Berikut ringkasan distribusi:`
+                      : `Seluruh ${stats.totalStalls} wedangan telah dicatat. Berikut ringkasan distribusi:`}
                   </p>
                 </div>
               </div>
@@ -192,6 +207,14 @@ export default function RekapClient({ dayId }: RekapClientProps) {
 
             {/* Metrics Breakdown Card */}
             <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs divide-y divide-slate-100 space-y-2.5">
+              {stats.closedStalls > 0 && (
+                <div className="flex justify-between items-center pb-2 text-xs">
+                  <span className="font-semibold text-slate-700">Kondisi Wedangan</span>
+                  <span className="font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 text-[11px]">
+                    {stats.activeStalls} Buka • {stats.closedStalls} Libur/Tutup
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between items-center pt-1 text-xs">
                 <span className="font-medium text-slate-600">Total Stock Awal</span>
                 <span className="font-bold text-slate-800">{formatNumber(stats.totalStockAwal)} pcs</span>

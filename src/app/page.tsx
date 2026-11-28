@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ShoppingBag, ShoppingCart, Coins, ArrowRight } from 'lucide-react';
+import { ShoppingBag, ShoppingCart, Coins, ArrowRight, RotateCcw } from 'lucide-react';
 import { TopHeader } from '@/components/layout/TopHeader';
 import { TodayCard } from '@/components/dashboard/TodayCard';
 import { ScheduleChips } from '@/components/dashboard/ScheduleChips';
@@ -11,9 +11,20 @@ import { useWMSData } from '@/hooks/useWMSData';
 import { formatRupiah } from '@/lib/calculations';
 
 export default function DashboardPage() {
-  const { isHydrated, routes, settings, activeRoute, getDayStats } = useWMSData();
+  const {
+    isHydrated,
+    routes,
+    activeRoute,
+    todayRoute,
+    todayFormattedDate,
+    todayDayName,
+    setActiveRouteId,
+    resetToTodayRoute,
+    getDayStats,
+  } = useWMSData();
 
-  const activeStats = getDayStats(activeRoute?.id || 'senin-malam');
+  const activeStats = getDayStats(activeRoute?.id || todayRoute?.id || 'senin-malam');
+  const isViewingTodayRoute = activeRoute?.id === todayRoute?.id;
 
   return (
     <div className="flex flex-col min-h-full">
@@ -26,11 +37,12 @@ export default function DashboardPage() {
       />
 
       <div className="p-4 space-y-4 flex-1">
-        {/* Today Info Card */}
+        {/* Today Info Card - Automatically matches current day & date */}
         <TodayCard
-          dayName={activeRoute?.name || 'Senin Malam'}
-          dayId={activeRoute?.id || 'senin-malam'}
-          formattedDate="Senin, 25 Nov 2026"
+          dayName={todayDayName}
+          dayId={todayRoute?.id || 'senin-malam'}
+          formattedDate={todayFormattedDate}
+          routeLabel={todayRoute?.name}
         />
 
         {/* 3 Metric Stat Cards */}
@@ -60,25 +72,48 @@ export default function DashboardPage() {
 
         {/* Big Call to Action Button */}
         <Link
-          href={`/routes/${activeRoute?.id || 'senin-malam'}`}
+          href={`/routes/${activeRoute?.id || todayRoute?.id || 'senin-malam'}`}
           className="w-full bg-[#FF9012] hover:bg-[#E67E08] text-white py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-sm shadow-orange-200 active:scale-[0.99] transition-all"
         >
-          <span>Lihat Rute Hari Ini</span>
+          <span>
+            {isViewingTodayRoute
+              ? `Lihat Rute Hari Ini (${activeRoute?.name})`
+              : `Buka Jadwal ${activeRoute?.name}`}
+          </span>
           <ArrowRight className="w-4 h-4" />
         </Link>
 
         {/* 6 Available Route Schedules */}
-        <div className="bg-white border border-slate-100 rounded-2xl p-3.5 shadow-xs">
+        <div className="bg-white border border-slate-100 rounded-2xl p-3.5 shadow-xs space-y-2">
+          {!isViewingTodayRoute && (
+            <div className="flex items-center justify-between bg-orange-50/70 border border-orange-100 px-2.5 py-1.5 rounded-lg text-xs">
+              <span className="text-slate-600 font-medium">
+                Melihat preview: <strong className="text-slate-800">{activeRoute?.name}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={resetToTodayRoute}
+                className="text-xs font-bold text-[#FF9012] flex items-center gap-1 hover:underline"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Rute Hari Ini</span>
+              </button>
+            </div>
+          )}
+
           <ScheduleChips
             routes={routes}
-            activeDayId={settings.activeDayId}
+            activeDayId={activeRoute?.id || todayRoute?.id || 'senin-malam'}
+            onSelectDay={setActiveRouteId}
           />
         </div>
 
         {/* Route Summary Overview Card */}
         <div className="bg-gradient-to-br from-amber-50/50 to-orange-50/40 border border-orange-100 rounded-2xl p-4">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-slate-700">Status Kunjungan</span>
+            <span className="text-xs font-bold text-slate-700">
+              Status Kunjungan ({activeRoute?.name})
+            </span>
             <span className="text-xs font-semibold text-[#FF9012]">
               {activeStats.completedStalls} / {activeStats.totalStalls} Selesai
             </span>

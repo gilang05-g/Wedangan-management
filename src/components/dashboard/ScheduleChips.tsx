@@ -22,7 +22,12 @@ export const ScheduleChips: React.FC<ScheduleChipsProps> = ({
           <span>🗓️</span>
           <span>Jadwal Tersedia</span>
         </div>
-        <span className="text-slate-400 font-medium">6 Hari</span>
+        <Link
+          href="/routes"
+          className="text-xs font-bold text-[#FF9012] hover:text-[#E67E08] transition-colors"
+        >
+          Lihat 6 Hari →
+        </Link>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
@@ -30,18 +35,18 @@ export const ScheduleChips: React.FC<ScheduleChipsProps> = ({
           const isActive = route.id === activeDayId;
 
           return (
-            <Link
+            <button
+              type="button"
               key={route.id}
-              href={`/routes/${route.id}`}
               onClick={() => onSelectDay?.(route.id)}
-              className={`py-2 px-2.5 rounded-xl text-center text-xs transition-all duration-150 flex flex-col items-center justify-center border ${
+              className={`py-2 px-2.5 rounded-xl text-center text-xs transition-all duration-150 flex flex-col items-center justify-center border cursor-pointer ${
                 isActive
                   ? 'bg-[#FF9012] text-white border-[#FF9012] font-bold shadow-sm ring-2 ring-orange-200'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-orange-300 font-medium'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-orange-300 font-medium active:scale-95'
               }`}
             >
               <span className="leading-tight">{route.shortName}</span>
-            </Link>
+            </button>
           );
         })}
       </div>

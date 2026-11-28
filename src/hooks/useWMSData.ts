@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useState, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { RouteDay, VisitRecord, AppSettings, ExpenseItem } from '@/types';
 import { DEFAULT_SETTINGS } from '@/constants';
 import { DUMMY_ROUTES } from '@/data/dummy-routes';
@@ -19,6 +19,12 @@ import {
   getPreviousVisitStock,
   checkAndPurgeExpiredData,
 } from '@/lib/storage';
+import {
+  getAutoRouteIdForNow,
+  getFormattedCurrentDate,
+  getCurrentDayName,
+  getCurrentTimeOfDay,
+} from '@/lib/dates';
 
 const subscribe = (callback: () => void) => {
   if (typeof window === 'undefined') return () => {};
@@ -59,6 +65,25 @@ export const useWMSData = () => {
     emptySubscribe,
     () => true,
     () => false
+  );
+
+  // Dynamic Today Info
+  const todayFormattedDate = useSyncExternalStore(
+    emptySubscribe,
+    () => getFormattedCurrentDate(),
+    () => getFormattedCurrentDate()
+  );
+
+  const todayDayName = useSyncExternalStore(
+    emptySubscribe,
+    () => getCurrentDayName(),
+    () => getCurrentDayName()
+  );
+
+  const todayTimeOfDay = useSyncExternalStore(
+    emptySubscribe,
+    () => getCurrentTimeOfDay(),
+    () => getCurrentTimeOfDay()
   );
 
   // Sync with localStorage reactively
@@ -118,6 +143,32 @@ export const useWMSData = () => {
     }
   }, [expensesJson]);
 
+  // Session route selection (defaults to today's auto-detected route)
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+
+  // Auto-detected route matching today's actual day and hour
+  const todayRouteId = useMemo(() => {
+    return getAutoRouteIdForNow(routes);
+  }, [routes]);
+
+  const todayRoute = useMemo(() => {
+    return routes.find((r) => r.id === todayRouteId) || routes[0] || DUMMY_ROUTES[0];
+  }, [routes, todayRouteId]);
+
+  // Active route: selected route on dashboard or today's auto-detected route
+  const activeRoute = useMemo(() => {
+    const targetId = selectedRouteId || todayRouteId;
+    return routes.find((r) => r.id === targetId) || todayRoute;
+  }, [routes, selectedRouteId, todayRouteId, todayRoute]);
+
+  const setActiveRouteId = useCallback((routeId: string) => {
+    setSelectedRouteId(routeId);
+  }, []);
+
+  const resetToTodayRoute = useCallback(() => {
+    setSelectedRouteId(null);
+  }, []);
+
   // Save single visit
   const recordVisit = useCallback((record: VisitRecord) => {
     const visitKey = `${record.dayId}_${record.stallId}`;
@@ -128,6 +179,94 @@ export const useWMSData = () => {
     };
     saveStoredVisits(updated);
   }, []);
+
+  // Mark single stall as closed/libur
+  const markStallClosed = useCallback(
+    (dayId: string, stallId: string, reason = 'Tutup / Libur', stockAwalFallback = 20) => {
+      const visitKey = `${dayId}_${stallId}`;
+      const current = getStoredVisits();
+      const existing = current[visitKey];
+
+      const initialStock = existing?.stockAwal ?? stockAwalFallback;
+      const record: VisitRecord = {
+        dayId,
+        stallId,
+        stockAwal: initialStock,
+        stockSisa: initialStock,
+        qtyTerjual: 0,
+        stockBaru: 0,
+        stockAkhir: initialStock,
+        unitPrice: settings.defaultPrice,
+        isCompleted: true,
+        isClosed: true,
+        closedReason: reason,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const updated = {
+        ...current,
+        [visitKey]: record,
+      };
+      saveStoredVisits(updated);
+    },
+    [settings.defaultPrice]
+  );
+
+  // Mark entire route as closed/libur
+  const markEntireRouteClosed = useCallback(
+    (dayId: string, reason = 'Seluruh Rute Libur') => {
+      const targetRoute = routes.find((r) => r.id === dayId);
+      if (!targetRoute) return;
+
+      const current = getStoredVisits();
+      const updated = { ...current };
+
+      targetRoute.stalls.forEach((stall) => {
+        const visitKey = `${dayId}_${stall.id}`;
+        const existing = current[visitKey];
+        const initialStock = existing?.stockAwal ?? stall.initialStockDefault ?? 20;
+
+        updated[visitKey] = {
+          dayId,
+          stallId: stall.id,
+          stockAwal: initialStock,
+          stockSisa: initialStock,
+          qtyTerjual: 0,
+          stockBaru: 0,
+          stockAkhir: initialStock,
+          unitPrice: settings.defaultPrice,
+          isCompleted: true,
+          isClosed: true,
+          closedReason: reason,
+          updatedAt: new Date().toISOString(),
+        };
+      });
+
+      saveStoredVisits(updated);
+    },
+    [routes, settings.defaultPrice]
+  );
+
+  // Unmark entire route closed (restore)
+  const unmarkEntireRouteClosed = useCallback(
+    (dayId: string) => {
+      const targetRoute = routes.find((r) => r.id === dayId);
+      if (!targetRoute) return;
+
+      const current = getStoredVisits();
+      const updated = { ...current };
+
+      targetRoute.stalls.forEach((stall) => {
+        const visitKey = `${dayId}_${stall.id}`;
+        if (updated[visitKey]?.isClosed) {
+          delete updated[visitKey];
+        }
+      });
+
+      saveStoredVisits(updated);
+    },
+    [routes]
+  );
 
   // Save expenses for a route
   const saveExpenses = useCallback((dayId: string, dayExpenses: ExpenseItem[]) => {
@@ -154,6 +293,7 @@ export const useWMSData = () => {
   // Reset all data
   const handleReset = useCallback(() => {
     resetAllData();
+    setSelectedRouteId(null);
   }, []);
 
   // Calculate stats for a given day
@@ -164,6 +304,8 @@ export const useWMSData = () => {
         return {
           totalStalls: 0,
           completedStalls: 0,
+          closedStalls: 0,
+          activeStalls: 0,
           totalStockAwal: 0,
           totalStockSisa: 0,
           totalQtyTerjual: 0,
@@ -173,12 +315,15 @@ export const useWMSData = () => {
           totalExpenses: 0,
           totalNetSetor: 0,
           isAllCompleted: false,
+          isRouteClosed: false,
           progressPercent: 0,
         };
       }
 
       const totalStalls = dayRoute.stalls.length;
       let completedStalls = 0;
+      let closedStalls = 0;
+      let activeStalls = 0;
       let totalStockAwal = 0;
       let totalStockSisa = 0;
       let totalQtyTerjual = 0;
@@ -191,12 +336,17 @@ export const useWMSData = () => {
         const record = visits[key];
         if (record && record.isCompleted) {
           completedStalls += 1;
-          totalStockAwal += record.stockAwal || 0;
-          totalStockSisa += record.stockSisa || 0;
-          totalQtyTerjual += record.qtyTerjual || 0;
-          totalStockBaru += record.stockBaru || 0;
-          totalStockAkhir += record.stockAkhir || 0;
-          totalGrossSales += (record.qtyTerjual || 0) * (record.unitPrice || settings.defaultPrice);
+          if (record.isClosed) {
+            closedStalls += 1;
+          } else {
+            activeStalls += 1;
+            totalStockAwal += record.stockAwal || 0;
+            totalStockSisa += record.stockSisa || 0;
+            totalQtyTerjual += record.qtyTerjual || 0;
+            totalStockBaru += record.stockBaru || 0;
+            totalStockAkhir += record.stockAkhir || 0;
+            totalGrossSales += (record.qtyTerjual || 0) * (record.unitPrice || settings.defaultPrice);
+          }
         }
       });
 
@@ -206,10 +356,13 @@ export const useWMSData = () => {
 
       const progressPercent = totalStalls > 0 ? Math.round((completedStalls / totalStalls) * 100) : 0;
       const isAllCompleted = totalStalls > 0 && completedStalls === totalStalls;
+      const isRouteClosed = totalStalls > 0 && closedStalls === totalStalls;
 
       return {
         totalStalls,
         completedStalls,
+        closedStalls,
+        activeStalls,
         totalStockAwal,
         totalStockSisa,
         totalQtyTerjual,
@@ -219,16 +372,12 @@ export const useWMSData = () => {
         totalExpenses,
         totalNetSetor,
         isAllCompleted,
+        isRouteClosed,
         progressPercent,
       };
     },
     [routes, visits, expenses, settings.defaultPrice]
   );
-
-  // Active day route
-  const activeRoute = useMemo(() => {
-    return routes.find((r) => r.id === settings.activeDayId) || routes[0] || DUMMY_ROUTES[0];
-  }, [routes, settings.activeDayId]);
 
   return {
     isHydrated: isClient,
@@ -236,8 +385,17 @@ export const useWMSData = () => {
     visits,
     settings,
     expenses,
+    todayRoute,
     activeRoute,
+    todayFormattedDate,
+    todayDayName,
+    todayTimeOfDay,
+    setActiveRouteId,
+    resetToTodayRoute,
     recordVisit,
+    markStallClosed,
+    markEntireRouteClosed,
+    unmarkEntireRouteClosed,
     saveExpenses,
     updateSettings,
     updateRouteStalls,

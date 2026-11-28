@@ -13,6 +13,7 @@ export const generateWhatsAppMessage = ({
   visits,
   expenses,
   reportDate = new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -20,17 +21,46 @@ export const generateWhatsAppMessage = ({
 }: WhatsAppReportPayload): string => {
   const lines: string[] = [];
 
+  // Hitung jumlah buka vs libur
+  let totalLaku = 0;
+  let totalGross = 0;
+  let lastPrice = 1500;
+  let activeStallsCount = 0;
+  let closedStallsCount = 0;
+
+  route.stalls.forEach((stall) => {
+    const key = `${route.id}_${stall.id}`;
+    const visit = visits[key];
+    if (visit && visit.isCompleted) {
+      if (visit.isClosed) {
+        closedStallsCount += 1;
+      } else {
+        activeStallsCount += 1;
+        totalLaku += visit.qtyTerjual;
+        totalGross += visit.qtyTerjual * visit.unitPrice;
+        lastPrice = visit.unitPrice;
+      }
+    }
+  });
+
+  const isEntireRouteClosed = route.stalls.length > 0 && closedStallsCount === route.stalls.length;
+
   lines.push('LAPORAN DISTRIBUSI');
-  lines.push(route.name.toUpperCase());
+  if (isEntireRouteClosed) {
+    lines.push(`${route.name.toUpperCase()} (LIBUR / TUTUP)`);
+  } else {
+    lines.push(route.name.toUpperCase());
+  }
   lines.push(`Tanggal: ${reportDate}`);
   lines.push('');
   lines.push('RUTE:');
   lines.push(route.routeArea.toUpperCase());
   lines.push('');
 
-  let totalLaku = 0;
-  let totalGross = 0;
-  let lastPrice = 1500;
+  if (isEntireRouteClosed) {
+    lines.push('STATUS: SELURUH RUTE HARI INI DILIBURKAN / TUTUP');
+    lines.push('');
+  }
 
   // Stalls breakdown
   route.stalls.forEach((stall, index) => {
@@ -38,17 +68,20 @@ export const generateWhatsAppMessage = ({
     const visit = visits[key];
 
     if (visit && visit.isCompleted) {
-      totalLaku += visit.qtyTerjual;
-      totalGross += visit.qtyTerjual * visit.unitPrice;
-      lastPrice = visit.unitPrice;
-
-      lines.push(`${index + 1}. ${stall.name.toUpperCase()}`);
-      lines.push(`   Stock Awal: ${visit.stockAwal}`);
-      lines.push(`   Laku: ${visit.qtyTerjual}`);
-      lines.push(`   Stock Sisa: ${visit.stockSisa}`);
-      lines.push(`   Kirim Baru: ${visit.stockBaru}`);
-      lines.push(`   Stock Akhir: ${visit.stockAkhir}`);
-      lines.push('');
+      if (visit.isClosed) {
+        lines.push(`${index + 1}. ${stall.name.toUpperCase()}`);
+        lines.push(`   STATUS: TUTUP / LIBUR (${visit.closedReason || 'Libur'})`);
+        lines.push(`   Stok Tersimpan di Toko: ${visit.stockAkhir} pcs`);
+        lines.push('');
+      } else {
+        lines.push(`${index + 1}. ${stall.name.toUpperCase()}`);
+        lines.push(`   Stock Awal: ${visit.stockAwal}`);
+        lines.push(`   Laku: ${visit.qtyTerjual}`);
+        lines.push(`   Stock Sisa: ${visit.stockSisa}`);
+        lines.push(`   Kirim Baru: ${visit.stockBaru}`);
+        lines.push(`   Stock Akhir: ${visit.stockAkhir}`);
+        lines.push('');
+      }
     } else {
       lines.push(`${index + 1}. ${stall.name.toUpperCase()} (Belum Dicatat)`);
       lines.push('');
@@ -57,6 +90,9 @@ export const generateWhatsAppMessage = ({
 
   // Total sales
   lines.push('TOTAL:');
+  if (closedStallsCount > 0) {
+    lines.push(`Keterangan: ${activeStallsCount} Buka, ${closedStallsCount} Tutup/Libur`);
+  }
   lines.push(`Total Laku: ${formatNumber(totalLaku)} pcs`);
   lines.push(`Harga: ${formatRupiah(lastPrice)}`);
   lines.push(`Total Penjualan: ${formatRupiah(totalGross)}`);
